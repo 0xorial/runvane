@@ -16,6 +16,8 @@ import type { RunvaneRuntimeConfig } from './runtime/runtime.config.js';
 
 export type RunvaneBootConfig = RunvaneRuntimeConfig & {
   port: number;
+  /** Address to listen on (RUNVANE_LISTEN_HOST); null = every address. terra: 127.0.0.1, behind nginx (terra-config #248). */
+  listenHost: string | null;
   frontendOrigin: string;
   databaseUrl: string;
   /** Built frontend (`vite build` output) to serve from this process; unset = API only (dev: Vite serves it). */
@@ -69,6 +71,7 @@ export function runtimeConfigFromEnv(): RunvaneBootConfig {
     llm,
     nodeEnv,
     port: Number(port),
+    listenHost: process.env.RUNVANE_LISTEN_HOST?.trim() || null,
     frontendOrigin,
     databaseUrl: process.env.DATABASE_URL ?? 'file:./backend.sqlite',
     frontendDist: process.env.RUNVANE_FRONTEND_DIST?.trim() || null,
@@ -128,7 +131,8 @@ export async function createRunvaneApp(config: RunvaneBootConfig): Promise<Runva
   app.useGlobalPipes(new ZodValidationPipe());
   app.useGlobalFilters(new AllExceptionsFilter());
   serveFrontend(app, config.frontendDist ?? null);
-  await app.listen(config.port);
+  if (config.listenHost) await app.listen(config.port, config.listenHost);
+  else await app.listen(config.port);
 
   const origin = `http://127.0.0.1:${config.port}`;
   const stubLlm = config.llm.mode === 'stub' ? app.get(StubLlmProvider) : null;
